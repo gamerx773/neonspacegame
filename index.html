@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Deep Space: Neon Strike</title>
+    <style>
+        body { margin: 0; background: #020205; color: #00f2ff; overflow: hidden; font-family: 'Courier New', Courier, monospace; touch-action: none; }
+        canvas { display: block; }
+        
+        #overlay {
+            position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; text-align: center;
+        }
+
+        h1 { font-size: 3rem; margin: 0; text-shadow: 0 0 15px #00f2ff; }
+        .score-text { font-size: 1.2rem; color: #ff00ff; margin: 15px 0; font-weight: bold; }
+
+        #start-btn {
+            padding: 20px 50px; font-size: 1.5rem; background: #00f2ff;
+            color: #000; border: none; cursor: pointer; font-weight: bold;
+            box-shadow: 0 0 20px #00f2ff; border-radius: 5px;
+        }
+
+        #hud { position: absolute; top: 15px; left: 15px; font-size: 1.2rem; z-index: 50; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">SCORE: 0</div>
+    <div id="overlay">
+        <h1 id="title">DEEP SPACE</h1>
+        <p class="score-text" id="best-text">BEST: 0</p>
+        <button id="start-btn" onclick="bootGame()">LAUNCH MISSION</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('overlay');
+        const hud = document.getElementById('hud');
+        const bestText = document.getElementById('best-text');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let active = false, score = 0;
+        let best = localStorage.getItem('deep_best_v4') || 0;
+        let player = { x: canvas.width/2, y: canvas.height/2, r: 20, a: 0 };
+        let asteroids = [], bullets = [], stars = [];
+        let mouse = { x: canvas.width/2, y: canvas.height/2 };
+
+        bestText.innerText = "PERSONAL BEST: " + best;
+
+        // Background
+        for(let i=0; i<80; i++) stars.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height, v: Math.random()*0.5+0.1});
+
+        function bootGame() {
+            active = true; score = 0; asteroids = []; bullets = [];
+            overlay.style.display = 'none';
+            hud.innerText = "SCORE: 0";
+            spawnAsteroid();
+            render();
+        }
+
+        // TOUCH & MOUSE CONTROL
+        const handleInput = (e) => {
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            mouse.x = clientX;
+            mouse.y = clientY;
+            if(active && e.type === 'touchstart') shoot();
+        };
+
+        window.addEventListener('mousemove', handleInput);
+        window.addEventListener('touchmove', (e) => { handleInput(e); e.preventDefault(); }, {passive: false});
+        window.addEventListener('mousedown', () => { if(active) shoot(); });
+        window.addEventListener('touchstart', handleInput);
+
+        function shoot() {
+            const ang = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+            bullets.push({x: player.x, y: player.y, vx: Math.cos(ang)*12, vy: Math.sin(ang)*12});
+        }
+
+        function spawnAsteroid() {
+            if(!active) return;
+            const r = 25 + Math.random() * 30;
+            let x = Math.random() < 0.5 ? -r : canvas.width + r;
+            let y = Math.random() * canvas.height;
+            const ang = Math.atan2(player.y - y, player.x - x);
+            
+            // Bright Jagged Asteroid
+            const shape = [];
+            for(let i=0; i<10; i++) {
+                const a = (i/10) * Math.PI * 2;
+                shape.push({x: Math.cos(a)*(r*(0.8+Math.random()*0.4)), y: Math.sin(a)*(r*(0.8+Math.random()*0.4))});
+            }
+            asteroids.push({x, y, r, vx: Math.cos(ang)*(2+score/400), vy: Math.sin(ang)*(2+score/400), shape});
+            setTimeout(spawnAsteroid, Math.max(400, 1200 - score * 8));
+        }
+
+        function render() {
+            if(!active) return;
+            ctx.fillStyle = '#020205';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Stars
+            ctx.fillStyle = "#fff";
+            stars.forEach(s => { ctx.fillRect(s.x, s.y, 1, 1); s.y += s.v; if(s.y > canvas.height) s.y = 0; });
+
+            // Player Ship (Bright Neon)
+            player.x += (mouse.x - player.x) * 0.15;
+            player.y += (mouse.y - player.y) * 0.15;
+            player.a = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+            
+            ctx.save();
+            ctx.translate(player.x, player.y); ctx.rotate(player.a);
+            ctx.strokeStyle = '#00f2ff'; ctx.lineWidth = 4; ctx.shadowBlur = 10; ctx.shadowColor = '#00f2ff';
+            ctx.beginPath(); ctx.moveTo(25, 0); ctx.lineTo(-15, -15); ctx.lineTo(-15, 15); ctx.closePath(); ctx.stroke();
+            ctx.restore();
+            ctx.shadowBlur = 0;
+
+            // Bullets
+            bullets.forEach((b, i) => {
+                b.x += b.vx; b.y += b.vy;
